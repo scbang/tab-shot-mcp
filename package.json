@@ -1,0 +1,17 @@
+{
+  "name": "tab-shot-mcp",
+  "version": "0.1.0",
+  "description": "MCP server: capture a Chrome tab to a local file via CDP. Independent of claude-in-chrome.",
+  "type": "module",
+  "bin": {
+    "tab-shot-mcp": "src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0"
+  },
+  "license": "MIT"
+}

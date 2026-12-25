@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>tab-shot 프로필 설정</title>
+<style>
+  body { font: 13px/1.5 system-ui, sans-serif; margin: 16px; width: 320px; }
+  label { display: block; margin-bottom: 6px; font-weight: 600; }
+  input { width: 100%; padding: 6px 8px; box-sizing: border-box; }
+  .hint { color: #666; margin: 8px 0 12px; }
+  button { padding: 6px 14px; }
+  #saved { color: #2a7; margin-left: 8px; }
+</style>
+<label for="profile">이 Chrome 프로필의 tab-shot 이름</label>
+<div class="hint">
+  프로필마다 별개로 저장됩니다. <b>비워두면 이 프로필의 로그인 이메일이 자동 적용</b>됩니다.
+  각 프로필은 이 이름으로 자기 엔드포인트를 열고, MCP는 <code>TAB_SHOT_PROFILE</code>(또는
+  <code>~/.tab-shot/target-profile</code>)로 어느 프로필에 붙을지 고릅니다. 이메일과 다른 값으로
+  지정하고 싶을 때만 입력하세요.
+</div>
+<input id="profile" type="text" placeholder="비움 = 프로필 이메일 자동" />
+<div style="margin-top: 12px">
+  <button id="save">저장</button><span id="saved"></span>
+</div>
+<script src="options.js"></script>

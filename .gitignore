@@ -1,0 +1,5 @@
+node_modules/
+*.log
+*.sock
+bin/native-host-launcher.sh
+.DS_Store
