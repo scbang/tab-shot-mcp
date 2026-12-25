@@ -2,6 +2,8 @@
 
 > Last Updated: 2026-12-25
 
+The extension has not been submitted to the store. This file is a prepared draft.
+
 ## Store Listing
 
 **Extension Name:** tab-shot bridge

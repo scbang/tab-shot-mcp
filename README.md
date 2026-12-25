@@ -105,7 +105,7 @@ npm test     # node --test; codecs + relay are pure units; native-host has a spa
 
 ## Releasing
 
-Add an entry for the new version to `CHANGELOG.md`, then run `npm version <patch|minor|major> --no-git-tag-version`, which also updates the extension manifest. Once the change is on `main` and CI passes, the tag and GitHub Release are created and the [MCP Registry](https://registry.modelcontextprotocol.io) entry is updated automatically. The Chrome Web Store listing is kept in [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) and submitted by hand.
+Add an entry for the new version to `CHANGELOG.md`, then run `npm version <patch|minor|major> --no-git-tag-version`, which also updates the extension manifest. Once the change is on `main` and CI passes, the tag and GitHub Release are created and the [MCP Registry](https://registry.modelcontextprotocol.io) entry is updated automatically. The extension is not on the Chrome Web Store; load it unpacked as described above.
 
 ## Privacy
 
