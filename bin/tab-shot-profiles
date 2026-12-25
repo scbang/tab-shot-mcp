@@ -1,0 +1,214 @@
+#!/usr/bin/swift
+// tab-shot 확장을 모든 Chrome 프로필에 등록한다. Chrome 화면을 직접 조작하므로 도는 동안 키보드·마우스를 쓰지 않는다.
+//   tab-shot-profiles              빠진 프로필에만 등록하고, 다른 경로에서 올린 옛 확장은 지운다
+//   tab-shot-profiles --check      등록 상태만 본다(화면 조작 없음)
+//   tab-shot-profiles --reload     이미 등록된 확장도 새로고침한다(소스를 고친 뒤)
+//   tab-shot-profiles --reinstall  지우고 다시 등록한다
+//   뒤에 프로필 이름·이메일·폴더 일부를 적으면 그 프로필만 한다. 예: tab-shot-profiles --reload dev@
+// 실행하는 터미널에 손쉬운 사용 권한이 필요하다. 확장 폴더는 이 스크립트가 든 저장소에서 찾고, TAB_SHOT_REPO 로 바꿀 수 있다.
+import ApplicationServices
+import CryptoKit
+import Foundation
+
+setbuf(stdout, nil)
+let home = NSHomeDirectory(), env = ProcessInfo.processInfo.environment
+let script = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+let repo = env["TAB_SHOT_REPO"] ?? script.deletingLastPathComponent().deletingLastPathComponent().path
+let ext = repo + "/extension"
+let chromeBin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+let data = home + "/Library/Application Support/Google/Chrome"
+let args = Array(CommandLine.arguments.dropFirst())
+let modes: Set<String> = ["--check", "--reload", "--reinstall"]
+let flags = args.filter { $0.hasPrefix("-") }, filters = args.filter { !$0.hasPrefix("-") }
+func quit(_ m: String) -> Never { print(m); exit(2) }
+if flags.count > 1 || !Set(flags).isSubset(of: modes) { quit("사용법: tab-shot-profiles [--check|--reload|--reinstall] [프로필...]") }
+let mode = flags.first ?? ""
+guard FileManager.default.fileExists(atPath: ext + "/manifest.json") else { quit("확장 폴더가 없다: \(ext)") }
+
+// Chrome 은 압축해제된 확장의 ID 를 폴더 경로의 SHA-256 앞 16바이트로 만든다.
+let extID = SHA256.hash(data: Data(ext.utf8)).prefix(16).flatMap { [$0 >> 4, $0 & 15] }
+    .map { String(UnicodeScalar(97 + $0)) }.joined()
+
+func json(_ path: String) -> [String: Any] {
+    guard let d = FileManager.default.contents(atPath: path) else { return [:] }
+    return (try? JSONSerialization.jsonObject(with: d) as? [String: Any]) ?? [:]
+}
+struct Profile { let dir: String, name: String, email: String }
+let cache = (json(data + "/Local State")["profile"] as? [String: Any])?["info_cache"] as? [String: [String: Any]] ?? [:]
+let profiles = cache.map { Profile(dir: $0.key, name: $0.value["name"] as? String ?? "", email: $0.value["user_name"] as? String ?? "") }
+    .filter { p in filters.isEmpty || filters.contains { f in p.dir == f || p.name.contains(f) || p.email.contains(f) } }
+    .sorted { $0.dir.localizedStandardCompare($1.dir) == .orderedAscending }
+if profiles.isEmpty { quit("맞는 프로필이 없다") }
+
+// 새 확장 등록 여부와, 다른 경로에서 올린 tab-shot 확장의 ID
+func installed(_ p: Profile) -> (new: Bool, old: [String]) {
+    let s = (json("\(data)/\(p.dir)/Secure Preferences")["extensions"] as? [String: Any])?["settings"] as? [String: [String: Any]] ?? [:]
+    let old = s.filter { $0.key != extID && ($0.value["path"] as? String ?? "").hasSuffix("/tab-shot-mcp/extension") }
+    return (s[extID] != nil, Array(old.keys))
+}
+func label(_ p: Profile) -> String { "\(p.name) <\(p.email)>" }
+
+if mode == "--check" {
+    var missing = 0
+    for p in profiles {
+        let i = installed(p)
+        if !i.new { missing += 1 }
+        print(i.new ? "등록됨" : "없음  ", label(p), i.old.isEmpty ? "" : "옛 확장 \(i.old.count)개")
+    }
+    exit(missing == 0 ? 0 : 1)
+}
+
+func run(_ bin: String, _ a: [String], wait: Bool = true) -> String {
+    let p = Process(), o = Pipe()
+    p.executableURL = URL(fileURLWithPath: bin); p.arguments = a
+    p.standardOutput = o; p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil, wait else { return "" }
+    let d = o.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit()
+    return String(decoding: d, as: UTF8.self)
+}
+
+guard AXIsProcessTrusted() else { quit("시스템 설정 > 개인정보 보호 및 보안 > 손쉬운 사용에서 이 터미널을 허용해야 한다") }
+let host = json(data + "/NativeMessagingHosts/io.github.scbang.tab_shot.json")
+if (host["allowed_origins"] as? [String]) != ["chrome-extension://\(extID)/"] || !(host["path"] as? String ?? "").hasPrefix(repo + "/") {
+    print("연결 프로그램 등록"); _ = run("/bin/bash", [repo + "/bin/install-native-host.sh", extID])
+}
+
+// 자동화용 Chrome 은 --user-data-dir 를 달고 뜬다. 인자 없이 뜬 것이 평소 쓰는 Chrome 이다.
+func chromePID() -> pid_t? {
+    run("/bin/ps", ["axo", "pid=,command="]).split(separator: "\n").compactMap { l -> pid_t? in
+        let f = l.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1)
+        return f.count == 2 && f[1].hasPrefix(chromeBin) && !f[1].contains("--user-data-dir") ? pid_t(f[0]) : nil
+    }.first
+}
+func launch(_ dir: String) {
+    _ = run("/bin/sh", ["-c", "nohup \"$0\" \"--profile-directory=$1\" >/dev/null 2>&1 &", chromeBin, dir])
+}
+func until<T>(_ t: Double, _ f: () -> T?) -> T? {
+    let end = Date() + t
+    while Date() < end { if let r = f() { return r }; usleep(300_000) }
+    return nil
+}
+
+func attr(_ e: AXUIElement, _ a: String) -> AnyObject? {
+    var v: AnyObject?
+    return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil
+}
+func str(_ e: AXUIElement, _ a: String) -> String { attr(e, a).map { "\($0)" } ?? "" }
+func title(_ e: AXUIElement) -> String { str(e, "AXTitle") }
+func kids(_ e: AXUIElement) -> [AXUIElement] { (attr(e, "AXChildren") as? [AXUIElement]) ?? [] }
+func flat(_ e: AXUIElement) -> [AXUIElement] {
+    var out: [AXUIElement] = [], stack = [e]
+    while let x = stack.popLast(), out.count < 8000 { out.append(x); stack.append(contentsOf: kids(x).reversed()) }
+    return out
+}
+func press(_ e: AXUIElement) { AXUIElementPerformAction(e, "AXPress" as CFString) }
+
+struct Failure: Error { let text: String }
+let page = ["확장 프로그램 - ", "Extensions - "], blank = ["새 탭", "New Tab"]
+let devLabel = ["개발자 모드", "Developer mode"], loadLabel = ["압축해제된 확장 프로그램 로드", "Load unpacked"]
+let reloadLabel = ["새로고침", "Reload"], removeLabel = ["삭제", "Remove"]
+
+final class Browser {
+    let app: AXUIElement
+    init(_ pid: pid_t) {
+        app = AXUIElementCreateApplication(pid)
+        for a in ["AXManualAccessibility", "AXEnhancedUserInterface"] { AXUIElementSetAttributeValue(app, a as CFString, kCFBooleanTrue) }
+    }
+    var windows: [AXUIElement] { (attr(app, "AXWindows") as? [AXUIElement]) ?? [] }
+    func isFocused(_ w: AXUIElement) -> Bool { attr(app, "AXFocusedWindow").map { CFEqual($0, w) } ?? false }
+    var isFront: Bool { (attr(app, "AXFrontmost") as? Bool) ?? false }
+    func post(_ code: CGKeyCode, _ f: CGEventFlags = [], text: UInt16? = nil) throws {
+        guard isFront else { throw Failure(text: "다른 앱으로 화면이 바뀌어 멈췄다") }
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
+            e.flags = f
+            if var u = text { e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &u) }
+            e.post(tap: .cghidEventTap); usleep(text == nil ? 40_000 : 3_000)
+        }
+    }
+    func type(_ s: String) throws { for u in s.utf16 { try post(0, text: u) } }
+
+    func process(_ p: Profile) throws -> String {
+        let before = windows
+        launch(p.dir)
+        guard let w = until(15, { self.windows.first { x in str(x, "AXSubrole") == "AXStandardWindow" && !before.contains { CFEqual($0, x) } } })
+        else { throw Failure(text: "프로필 창이 열리지 않았다") }
+        AXUIElementSetAttributeValue(app, "AXFrontmost" as CFString, kCFBooleanTrue)
+        AXUIElementPerformAction(w, "AXRaise" as CFString); usleep(800_000)
+        guard isFocused(w) else { throw Failure(text: "창을 앞으로 가져오지 못했다") }
+        // 이전 세션이 복원된 창일 수 있어 있던 탭을 쓰지 않고 새 탭에서 작업한다.
+        try post(17, .maskCommand); usleep(700_000)
+        defer {
+            if isFocused(w), isFront, page.contains(where: title(w).hasPrefix) {
+                try? post(13, .maskCommand); usleep(600_000)
+                if isFocused(w), isFront, blank.contains(where: title(w).hasPrefix) { try? post(13, .maskCommand); usleep(400_000) }
+            }
+        }
+        try post(37, .maskCommand); usleep(400_000)
+        try type("chrome://extensions/"); usleep(300_000); try post(36)
+        func find(_ role: String, _ names: [String]) -> AXUIElement? { flat(w).first { str($0, "AXRole") == role && names.contains(title($0)) } }
+        func has(_ id: String) -> Bool { flat(w).contains { str($0, "AXValue").contains(id) } }
+        func button(_ id: String, _ names: [String]) -> AXUIElement? {
+            let f = flat(w)
+            guard let i = f.firstIndex(where: { str($0, "AXValue").contains(id) }) else { return nil }
+            return f[i...].first { str($0, "AXRole") == "AXButton" && names.contains(title($0)) }
+        }
+        guard let dev = until(12, { page.contains(where: title(w).hasPrefix) ? find("AXCheckBox", devLabel) : nil })
+        else { throw Failure(text: "확장 관리 화면이 열리지 않았다") }
+        sleep(1)
+
+        func remove(_ id: String) throws {
+            guard let b = button(id, removeLabel) else { return }
+            func all() -> [AXUIElement] { windows.filter { !CFEqual($0, w) }.flatMap(flat).filter { str($0, "AXRole") == "AXButton" && removeLabel.contains(title($0)) } }
+            let old = all()
+            DispatchQueue.global().async { press(b) }
+            guard let ok = until(8, { all().first { x in !old.contains { CFEqual($0, x) } } }) else { throw Failure(text: "삭제 확인 창이 뜨지 않았다") }
+            // 뜬 직후의 클릭은 Chrome 이 오조작 방지로 무시한다.
+            sleep(1); press(ok)
+            guard until(8, { has(id) ? nil : true }) != nil else { throw Failure(text: "확장이 지워지지 않았다") }
+        }
+
+        var did: [String] = []
+        if mode == "--reinstall", has(extID) { try remove(extID); did.append("삭제") }
+        if has(extID) {
+            if mode == "--reload", let b = button(extID, reloadLabel) { press(b); sleep(2); did.append("새로고침") }
+        } else {
+            if str(dev, "AXValue") != "1" { press(dev); usleep(800_000) }
+            guard let b = until(6, { find("AXButton", loadLabel) }) else { throw Failure(text: "로드 버튼이 없다(조직 정책으로 막혔을 수 있다)") }
+            let known = windows
+            func panel() -> Bool {
+                kids(w).contains { str($0, "AXRole") == "AXSheet" }
+                    || windows.contains { x in str(x, "AXSubrole") == "AXDialog" && !known.contains { CFEqual($0, x) } }
+            }
+            DispatchQueue.global().async { press(b) }
+            guard until(8, { panel() ? true : nil }) != nil else { throw Failure(text: "폴더 선택 창이 뜨지 않았다") }
+            sleep(1)
+            do {
+                try post(5, [.maskCommand, .maskShift]); usleep(1_000_000)
+                try type(ext); usleep(800_000); try post(36); usleep(1_000_000)
+                if panel() { try post(36) }
+                guard until(12, { has(extID) ? true : nil }) != nil else { throw Failure(text: "등록된 확장이 보이지 않는다") }
+            } catch {
+                for _ in 0..<2 where panel() { try? post(53); usleep(400_000) }
+                throw error
+            }
+            did.append("등록")
+        }
+        for id in installed(p).old where has(id) { try remove(id); did.append("옛 확장 삭제") }
+        return did.isEmpty ? "이미 등록됨" : did.joined(separator: ", ")
+    }
+}
+
+let todo = profiles.filter { let i = installed($0); return !mode.isEmpty || !i.new || !i.old.isEmpty }
+if todo.isEmpty { print("프로필 \(profiles.count)개 모두 등록돼 있다"); exit(0) }
+if chromePID() == nil { launch(todo[0].dir) }
+guard let pid = until(15, chromePID) else { quit("Chrome 이 뜨지 않았다") }
+sleep(1)
+print("프로필 \(todo.count)개를 처리한다. 끝날 때까지 키보드와 마우스를 쓰지 않는다.")
+let browser = Browser(pid)
+var failed = 0
+for p in todo {
+    do { print("완료", label(p), "-", try browser.process(p)) }
+    catch { failed += 1; print("실패", label(p), "-", (error as? Failure)?.text ?? "\(error)") }
+}
+exit(failed == 0 ? 0 : 1)

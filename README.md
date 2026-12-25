@@ -63,6 +63,20 @@ claude mcp add -s user -e TAB_SHOT_PROFILE=dev@example.com tab-shot -- node "$PW
 
 `list_tabs` tags each tab with its `profile` name.
 
+#### Register the extension in every profile (macOS)
+
+`bin/tab-shot-profiles` drives the Chrome UI through the Accessibility API to load the extension into each profile, and installs the native host if needed. It requires the Swift toolchain (Xcode Command Line Tools), Accessibility permission for your terminal, and Chrome in Korean or English (only Korean has been tested).
+
+```bash
+bin/tab-shot-profiles --check       # show status only
+bin/tab-shot-profiles               # register where missing, remove copies loaded from another path
+bin/tab-shot-profiles --reload      # reload after editing the extension
+bin/tab-shot-profiles --reinstall   # remove and register again
+bin/tab-shot-profiles --reload dev@ # only profiles whose name or email matches
+```
+
+Do not touch the keyboard or mouse while it runs. It turns on Developer mode in each profile, which unpacked extensions require.
+
 **Single-profile / no config**: you don't need any of the above. With no `TAB_SHOT_PROFILE`/`target-profile`, the client first tries the fixed legacy socket (`TAB_SHOT_SOCK`, default `~/.tab-shot/host.sock`), then — if exactly one `endpoint-*.json` exists — auto-connects to that sole profile. So a single loaded profile just works (its host binds a name-derived endpoint, the client finds the only one). With two or more profiles running, it's ambiguous, so you must set a target. The fixed-path legacy mode only activates when the host itself is started with `TAB_SHOT_SOCK` set (not the default Chrome-spawn path).
 
 ## Tools
