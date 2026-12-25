@@ -1,0 +1,42 @@
+name: Retry unassigned runners
+
+# GitHub sometimes cancels a macOS job because no runner picks it up. Such a job
+# never starts, so it cannot retry itself.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Rerun if the only problem is a missing runner
+        run: |
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | [.id, .conclusion] | @tsv')
+          if grep -q $'\tfailure$' <<< "$jobs"; then
+            echo "A job really failed. Not retrying."
+            exit 0
+          fi
+          unassigned=0
+          while IFS=$'\t' read -r id conclusion; do
+            [ "$conclusion" = cancelled ] || continue
+            messages=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message')
+            if grep -q 'was not acquired by Runner' <<< "$messages"; then unassigned=1; fi
+          done <<< "$jobs"
+          if [ "$unassigned" = 0 ]; then
+            echo "Cancelled for another reason. Not retrying."
+            exit 0
+          fi
+          echo "No runner was assigned on attempt $ATTEMPT. Retrying."
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
