@@ -58,6 +58,9 @@ function buildTargets() {
   ];
 }
 
+const { version: VERSION } = JSON.parse(
+  fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")
+);
 const bridge = new Bridge();
 let socket = null;
 let connecting = false;
@@ -143,7 +146,7 @@ async function withBridge(fn) {
   return fn();
 }
 
-const server = new McpServer({ name: "tab-shot-mcp", version: "0.1.0" });
+const server = new McpServer({ name: "tab-shot-mcp", version: VERSION });
 
 server.registerTool(
   "list_tabs",

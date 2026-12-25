@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "tab-shot bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Bridges Chrome tab capture to the local tab-shot MCP server via a native messaging host.",
   "permissions": ["tabs", "alarms", "debugger", "nativeMessaging", "storage", "identity", "identity.email"],
   "host_permissions": ["<all_urls>"],

@@ -103,6 +103,10 @@ npm test     # node --test; codecs + relay are pure units; native-host has a spa
 - If the captured tab shows PII/sensitive data, handle the saved file accordingly and delete temp PNGs after use.
 - The extension requests access to all sites and the `debugger` permission, and can read the URL and title of every open tab. Load it only in profiles where that is acceptable.
 
+## Releasing
+
+Add an entry for the new version to `CHANGELOG.md`, then run `npm version <patch|minor|major> --no-git-tag-version`, which also updates the extension manifest. Once the change is on `main` and CI passes, the tag and GitHub Release are created automatically.
+
 ## License
 
 [MIT](LICENSE)
