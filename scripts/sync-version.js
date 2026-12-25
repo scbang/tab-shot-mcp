@@ -1,7 +1,8 @@
-// npm version 이 부른다. Chrome 은 package.json 을 읽지 않아 manifest 의 버전을 따로 맞춰야 한다.
+// npm version 이 부른다. package.json 을 읽지 않는 두 manifest 의 버전을 맞춘다.
 import fs from "node:fs";
 
 const { version } = JSON.parse(fs.readFileSync("package.json", "utf8"));
-const file = "extension/manifest.json";
-const text = fs.readFileSync(file, "utf8");
-fs.writeFileSync(file, text.replace(/"version": "[^"]*"/, `"version": "${version}"`));
+for (const file of ["extension/manifest.json", "mcpb/manifest.json"]) {
+  const text = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, text.replace(/"version": "[^"]*"/, `"version": "${version}"`));
+}

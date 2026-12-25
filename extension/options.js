@@ -8,7 +8,7 @@ chrome.storage.local.get("profile", (o) => {
 
 document.getElementById("save").addEventListener("click", () => {
   chrome.storage.local.set({ profile: input.value.trim() }, () => {
-    saved.textContent = "저장됨";
+    saved.textContent = "Saved";
     setTimeout(() => (saved.textContent = ""), 1500);
   });
 });

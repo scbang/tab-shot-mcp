@@ -1,0 +1,37 @@
+{
+  "manifest_version": "0.3",
+  "name": "tab-shot-mcp",
+  "display_name": "tab-shot",
+  "version": "0.3.0",
+  "description": "Save a tab of your signed-in Chrome to a local PNG file and get its path.",
+  "long_description": "Captures the viewport, the whole page or a region of any open Chrome tab, using your existing Chrome session. Requires the tab-shot Chrome extension and its native messaging host; see the repository for setup.",
+  "author": { "name": "scbang", "url": "https://github.com/scbang" },
+  "repository": { "type": "git", "url": "https://github.com/scbang/tab-shot-mcp.git" },
+  "documentation": "https://github.com/scbang/tab-shot-mcp#setup",
+  "support": "https://github.com/scbang/tab-shot-mcp/issues",
+  "license": "MIT",
+  "privacy_policies": ["https://github.com/scbang/tab-shot-mcp/blob/main/PRIVACY.md"],
+  "server": {
+    "type": "node",
+    "entry_point": "src/server.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/src/server.js"],
+      "env": { "TAB_SHOT_PROFILE": "${user_config.profile}" }
+    }
+  },
+  "user_config": {
+    "profile": {
+      "type": "string",
+      "title": "Chrome profile",
+      "description": "Name or email of the Chrome profile to capture from. Leave blank if only one profile runs the extension.",
+      "required": false,
+      "default": ""
+    }
+  },
+  "tools": [
+    { "name": "list_tabs", "description": "List open Chrome tabs." },
+    { "name": "capture_tab", "description": "Save a tab as a PNG file and return its path." }
+  ],
+  "compatibility": { "platforms": ["darwin", "linux"], "runtimes": { "node": ">=22" } }
+}

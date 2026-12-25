@@ -50,4 +50,44 @@ jobs:
             exit 0
           fi
           scripts/release-info.sh notes > "$RUNNER_TEMP/notes.md"
-          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes-file "$RUNNER_TEMP/notes.md"
+          scripts/build-mcpb.sh tab-shot-mcp.mcpb
+          (cd extension && zip -qr ../tab-shot-extension.zip . -x '.*')
+          gh release create "v$version" tab-shot-mcp.mcpb tab-shot-extension.zip \
+            --target "$GITHUB_SHA" --title "v$version" --notes-file "$RUNNER_TEMP/notes.md"
+
+  registry:
+    needs: release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency: registry
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.42
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Publish this version to the MCP Registry if it is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(scripts/release-info.sh version)
+          server="https://registry.modelcontextprotocol.io/v0.1/servers/io.github.scbang%2Ftab-shot-mcp/versions/$version"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "$server")
+          case "$status" in
+            200) echo "$version is already listed"; exit 0 ;;
+            404) ;;
+            *) echo "unexpected registry status $status" >&2; exit 1 ;;
+          esac
+          gh release download "v$version" -p tab-shot-mcp.mcpb
+          node scripts/server-json.js tab-shot-mcp.mcpb > server.json
+          archive=mcp-publisher_linux_amd64.tar.gz
+          gh release download "$MCP_PUBLISHER_VERSION" -R modelcontextprotocol/registry -p "$archive" -p "$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$archive"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

@@ -101,11 +101,15 @@ npm test     # node --test; codecs + relay are pure units; native-host has a spa
 - The Unix domain socket (`~/.tab-shot/host.sock`) has filesystem permissions only, no auth — any local process of the same user can drive it (incl. choosing the file write path). Threat model = single-user dev machine; re-evaluate on shared/multi-user hosts.
 - `chrome.debugger` attach fails if DevTools is already open on the target tab.
 - If the captured tab shows PII/sensitive data, handle the saved file accordingly and delete temp PNGs after use.
-- The extension requests access to all sites and the `debugger` permission, and can read the URL and title of every open tab. Load it only in profiles where that is acceptable.
+- The extension uses the `debugger` permission and can read the URL and title of every open tab. Load it only in profiles where that is acceptable.
 
 ## Releasing
 
-Add an entry for the new version to `CHANGELOG.md`, then run `npm version <patch|minor|major> --no-git-tag-version`, which also updates the extension manifest. Once the change is on `main` and CI passes, the tag and GitHub Release are created automatically.
+Add an entry for the new version to `CHANGELOG.md`, then run `npm version <patch|minor|major> --no-git-tag-version`, which also updates the extension manifest. Once the change is on `main` and CI passes, the tag and GitHub Release are created and the [MCP Registry](https://registry.modelcontextprotocol.io) entry is updated automatically. The Chrome Web Store listing is kept in [CHROMEWEBSTORE.md](CHROMEWEBSTORE.md) and submitted by hand.
+
+## Privacy
+
+Captures and tab lists stay on your computer. See [PRIVACY.md](PRIVACY.md).
 
 ## License
 
