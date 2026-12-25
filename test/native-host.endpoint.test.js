@@ -62,12 +62,11 @@ async function startNamedHost(name, dirOverride) {
   // 확장 hello로 프로필 이름 통보 → 호스트가 그 이름에서 유도한 소켓/포트를 바인드
   sendExt({ __tabshot: "hello", profile: name });
 
-  const cleanup = () => {
-    try {
-      child.kill("SIGKILL");
-    } catch {
-      /* 무시 */
-    }
+  // 종료를 기다리지 않으면 다음 테스트가 아직 점유된 포트를 만난다.
+  const exited = new Promise((res) => child.once("exit", res));
+  const cleanup = async () => {
+    child.kill("SIGKILL");
+    await exited;
     try {
       if (ownsDir) fs.rmSync(dir, { recursive: true, force: true });
     } catch {
@@ -105,7 +104,7 @@ test("hello 시 sockPathFor 경로에 소켓 파일이 생성된다", async () =
     await waitFor(() => fs.existsSync(h.sock));
     assert.ok(fs.existsSync(h.sock), "소켓 파일 존재");
   } finally {
-    h.cleanup();
+    await h.cleanup();
   }
 });
 
@@ -118,7 +117,7 @@ test("endpoint 파일에 실제 바인드한 sock(=열린 경로)·tcpPort(숫�
     assert.equal(ep.sock, h.sock, "sock은 1에서 연 소켓 경로와 같다");
     assert.equal(typeof ep.tcpPort, "number", "tcpPort는 숫자");
   } finally {
-    h.cleanup();
+    await h.cleanup();
   }
 });
 
@@ -140,7 +139,7 @@ test("광고된 소켓에 붙어 명령→응답 왕복이 된다", async () => 
     const resp = await c.next();
     assert.deepEqual(resp, { id: 55, ok: true, result: [{ id: 3, title: "t" }] });
   } finally {
-    h.cleanup();
+    await h.cleanup();
   }
 });
 
@@ -157,8 +156,8 @@ test("서로 다른 프로필로 띄운 두 호스트는 sock·tcpPort가 서로
     assert.notEqual(epa.sock, epb.sock, "두 프로필의 소켓 경로가 다르다");
     assert.notEqual(epa.tcpPort, epb.tcpPort, "두 프로필의 tcpPort가 다르다");
   } finally {
-    a.cleanup();
-    b.cleanup();
+    await a.cleanup();
+    await b.cleanup();
     try {
       fs.rmSync(shared, { recursive: true, force: true });
     } catch {
@@ -216,8 +215,8 @@ test("같은 프로필 둘째 호스트는 살아있는 첫 소켓을 뺏지 않
     });
     c.socket.destroy();
   } finally {
-    first.cleanup();
-    if (second) second.cleanup();
+    await first.cleanup();
+    if (second) await second.cleanup();
     try {
       fs.rmSync(shared, { recursive: true, force: true });
     } catch {
@@ -265,7 +264,7 @@ test("기준 포트가 점유되면 위쪽 포트로 probe해 tcpPort를 광고�
     assert.deepEqual(resp, { id: 88, ok: true, result: [] });
     c.socket.destroy();
   } finally {
-    h.cleanup();
+    await h.cleanup();
     await new Promise((res) => blocker.close(res));
   }
 });
